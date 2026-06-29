@@ -97,7 +97,7 @@
     <string name="settings">Beállítások</string>
     <string name="menu_database_settings">Adatbázis-beállítások</string>
     <string name="menu_delete">Törlés</string>
-    <string name="menu_donate">Támogatás</string>
+    <string name="menu_donate">Adakozás</string>
     <string name="menu_edit">Szerkesztés</string>
     <string name="menu_lock">Adatbázis zárolása</string>
     <string name="menu_open">Megnyitás</string>
@@ -655,7 +655,7 @@
     <string name="device_unlock_keystore_warning">A funkció eltárolja a titkosított hitelesítési adatokat az eszköz biztonságos KeyStore-jában. \n \nAz operációs rendszer natív API megvalósításától függően lehet, hogy nem lesz teljes értékű. \n \nEllenőrizze a KeyStore kompatibilitását és biztonságát az eszköz gyártójánál, valamint a használt ROM készítőjénél.</string>
     <string name="show_entry_colors_summary">Megjeleníti egy bejegyzés előtér- és háttérszínét</string>
     <string name="unlock_and_link_biometric">Eszközfeloldási hivatkozás</string>
-    <string name="warning_permission">Az értesítési engedély szükséges a vágólap-értesítési funkció használatához.</string>
+    <string name="warning_permission">Engedély szükséges az értesítés megjelenítéséhez</string>
     <string name="menu_save_copy_to">Másolat mentése ide…</string>
     <string name="enable_screenshot_mode_title">Képernyőkép mód</string>
     <string name="error_driver_required">A(z) %1$s illesztőprogramja szükséges.</string>
@@ -753,10 +753,14 @@
     <string name="check">Ellenőrzés</string>
     <string name="user_verification_required_description_precise">A(z) %1$s ellenőrzést kér annak megerősítésére, hogy valóban Ön az.</string>
     <string name="user_verification">Felhasználó-ellenőrzés</string>
-    <string name="user_verification_mode_title">Felhasználó-ellenőrzési mód</string>
-    <string name="user_verification_mode_summary">Alapértelmezés szerint engedélyezi a felhasználó-ellenőrzés módot az adatbázis megnyitásakor</string>
     <string name="menu_user_verification_enabled">Felhasználó-ellenőrzés engedélyezve</string>
     <string name="menu_user_verification_disabled">Felhasználó-ellenőrzés letiltva</string>
     <string name="education_user_verification_title">Érzékeny műveletek ellenőrzése</string>
     <string name="education_user_verification_summary">A munkamenet felhasználói ellenőrzési módjának módosítása.\n \nA „Felhasználó-ellenőrzés engedélyezve” beállítás ellenőrzi a védett mezőkben és az adatbázis beállításaiban végzett műveleteket.\nA „Felhasználó-ellenőrzés letiltva” beállítás lehetővé teszi az adatbázisban szereplő adatok ellenőrzés nélküli módosítását.</string>
+    <string name="content_description_share_url">Webcím megosztása</string>
+    <string name="show_tags_title">Címkék megjelenítése</string>
+    <string name="show_tags_summary">Megjeleníti a címkéket a bejegyzések listájában</string>
+    <string name="benchmark_calculation">Számítás %1$s másodpercre</string>
+    <string name="benchmarking">Összehasonlítás…</string>
+    <string name="keyboard_share_browser">Megosztás innen: %1$s a KeePassDX-be</string>
 </resources>

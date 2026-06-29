@@ -26,13 +26,13 @@ import com.kunzisoft.encrypt.Base64Helper.Companion.b64Encode
 import org.json.JSONObject
 
 class AuthenticatorAssertionResponse(
-    private val requestOptions: PublicKeyCredentialRequestOptions,
+    requestOptions: PublicKeyCredentialRequestOptions,
     private val userPresent: Boolean,
     private val userVerified: Boolean,
     private val backupEligibility: Boolean,
     private val backupState: Boolean,
     private var userHandle: String,
-    privateKey: String,
+    privateKey: CharArray,
     private val clientDataResponse: ClientDataResponse,
 ) : AuthenticatorResponse {
 
@@ -48,7 +48,9 @@ class AuthenticatorAssertionResponse(
 
     init {
         try {
-            signature = Signature.sign(privateKey, dataToSign())
+            // Wiped with the finally block, fix #2554
+            val privateKeyCopy = privateKey.copyOf()
+            signature = Signature.sign(privateKeyCopy, dataToSign())
         } catch (e: Exception) {
             Log.e(this::class.java.simpleName, "Unable to sign: ${e.message}")
             throw GetCredentialUnknownException("Signing failed")
