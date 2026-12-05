@@ -43,13 +43,11 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.ImageView
-import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.view.menu.ActionMenuItemView
 import androidx.appcompat.widget.ActionMenuView
 import androidx.appcompat.widget.Toolbar
-import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.DrawableCompat
 import androidx.core.view.ViewCompat
@@ -77,8 +75,8 @@ fun TextView.applyFontVisibility() {
     typeface = typeFace
 }
 
-fun TextView.applyHiddenStyle(hide: Boolean, changeMaxLines: Boolean = true) {
-    if (hide) {
+fun TextView.applyHiddenStyle(apply: Boolean, changeMaxLines: Boolean = true) {
+    if (apply) {
         transformationMethod = PasswordTransformationMethod.getInstance()
         if (changeMaxLines)
             maxLines = 1
@@ -99,6 +97,13 @@ fun TextView.strikeOut(strikeOut: Boolean) {
         paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
     else
         paintFlags and Paint.STRIKE_THRU_TEXT_FLAG.inv()
+}
+
+fun TextView.underline(underline: Boolean) {
+    paintFlags = if (underline)
+        paintFlags or Paint.UNDERLINE_TEXT_FLAG
+    else
+        paintFlags and Paint.UNDERLINE_TEXT_FLAG.inv()
 }
 
 /**
@@ -199,14 +204,13 @@ fun View.expand(animate: Boolean = true,
  * the layout's visibility is GONE
  */
 fun ViewGroup.getFullHeight(): Int {
-    measure(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
     val initialVisibility = visibility
-    visibility = LinearLayout.VISIBLE
-    val desiredWidth = View.MeasureSpec.makeMeasureSpec(
-        width,
+    visibility = View.VISIBLE
+    val widthSpec = View.MeasureSpec.makeMeasureSpec(
+        if (width > 0) width else (parent as? View)?.width ?: resources.displayMetrics.widthPixels,
         View.MeasureSpec.AT_MOST
     )
-    measure(desiredWidth, View.MeasureSpec.UNSPECIFIED)
+    measure(widthSpec, View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
     val totalHeight = measuredHeight
     visibility = initialVisibility
     return totalHeight
@@ -275,7 +279,7 @@ fun Context.showActionErrorIfNeeded(result: ActionRunnable.Result) {
     }
 }
 
-fun CoordinatorLayout.showError(error: Throwable?, anchorViewId: Int? = null) {
+fun View.showError(error: Throwable?, anchorViewId: Int? = null) {
     val message = if (error is LocalizedException) {
         error.getLocalizedMessage(resources) ?: error.message
     } else error?.message
@@ -287,13 +291,18 @@ fun CoordinatorLayout.showError(error: Throwable?, anchorViewId: Int? = null) {
     }
 }
 
-fun CoordinatorLayout.showActionErrorIfNeeded(result: ActionRunnable.Result) {
+fun View.showActionErrorIfNeeded(result: ActionRunnable.Result) {
     if (!result.isSuccess) {
-        result.exception?.getLocalizedMessage(resources)?.let { errorMessage ->
-            Snackbar.make(this, errorMessage, Snackbar.LENGTH_LONG).asError().show()
-        } ?: result.message?.let { message ->
-            Snackbar.make(this, message, Snackbar.LENGTH_LONG).asError().show()
+        val message = result.exception?.getLocalizedMessage(resources) ?: result.message
+        message?.let {
+            Snackbar.make(this, it, Snackbar.LENGTH_LONG).asError().show()
         }
+    }
+}
+
+fun Activity.showActionErrorIfNeeded(result: ActionRunnable.Result) {
+    if (!result.isSuccess) {
+        findViewById<View>(android.R.id.content)?.showActionErrorIfNeeded(result)
     }
 }
 

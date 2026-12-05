@@ -22,18 +22,20 @@ package com.kunzisoft.keepass.database.element.entry
 import android.os.Parcel
 import android.os.Parcelable
 import com.kunzisoft.keepass.database.element.Attachment
+import com.kunzisoft.keepass.database.element.EntryId
 import com.kunzisoft.keepass.database.element.binary.AttachmentPool
 import com.kunzisoft.keepass.database.element.binary.BinaryData
 import com.kunzisoft.keepass.database.element.group.GroupKDB
 import com.kunzisoft.keepass.database.element.icon.IconImageStandard
 import com.kunzisoft.keepass.database.element.icon.IconImageStandard.Companion.KEY_ID
-import com.kunzisoft.keepass.database.element.node.NodeId
 import com.kunzisoft.keepass.database.element.node.NodeIdUUID
 import com.kunzisoft.keepass.database.element.node.NodeKDBInterface
-import com.kunzisoft.keepass.database.element.node.Type
-import com.kunzisoft.keepass.utils.readParcelableCompat
+import com.kunzisoft.keepass.database.element.node.NodeType
 import com.kunzisoft.keepass.utils.readCharArrayCompat
+import com.kunzisoft.keepass.utils.readNullableIntCompat
+import com.kunzisoft.keepass.utils.readParcelableCompat
 import com.kunzisoft.keepass.utils.writeCharArrayCompat
+import com.kunzisoft.keepass.utils.writeNullableIntCompat
 import java.util.UUID
 
 /**
@@ -102,11 +104,11 @@ class EntryKDB : EntryVersioned<Int, UUID, GroupKDB, EntryKDB>, NodeKDBInterface
         setMetaStream()
     }
 
-    override fun initNodeId(): NodeId<UUID> {
+    override fun initNodeId(): EntryId {
         return NodeIdUUID()
     }
 
-    override fun copyNodeId(nodeId: NodeId<UUID>): NodeId<UUID> {
+    override fun copyNodeId(nodeId: EntryId): EntryId {
         return NodeIdUUID(nodeId.id)
     }
 
@@ -119,8 +121,7 @@ class EntryKDB : EntryVersioned<Int, UUID, GroupKDB, EntryKDB>, NodeKDBInterface
         url = parcel.readString() ?: url
         notes = parcel.readString() ?: notes
         binaryDescription = parcel.readString() ?: binaryDescription
-        val rawBinaryDataId = parcel.readInt()
-        binaryDataId = if (rawBinaryDataId == -1) null else rawBinaryDataId
+        binaryDataId = parcel.readNullableIntCompat()
     }
 
     override fun readParentParcelable(parcel: Parcel): GroupKDB? {
@@ -139,11 +140,14 @@ class EntryKDB : EntryVersioned<Int, UUID, GroupKDB, EntryKDB>, NodeKDBInterface
         dest.writeString(url)
         dest.writeString(notes)
         dest.writeString(binaryDescription)
-        dest.writeInt(binaryDataId ?: -1)
+        dest.writeNullableIntCompat(binaryDataId)
     }
 
-    fun updateWith(source: EntryKDB,
-                   updateParents: Boolean = true) {
+    @Synchronized
+    fun updateWith(
+        source: EntryKDB,
+        updateParents: Boolean = true
+    ) {
         super.updateWith(source, updateParents)
         title = source.title
         username = source.username
@@ -164,9 +168,10 @@ class EntryKDB : EntryVersioned<Int, UUID, GroupKDB, EntryKDB>, NodeKDBInterface
 
     override var title = ""
 
-    override val type: Type
-        get() = Type.ENTRY
+    override val type: NodeType
+        get() = NodeType.ENTRY
 
+    @Synchronized
     fun getAttachment(attachmentPool: AttachmentPool): Attachment? {
         binaryDataId?.let { poolId ->
             attachmentPool[poolId]?.let { binary ->
@@ -176,10 +181,12 @@ class EntryKDB : EntryVersioned<Int, UUID, GroupKDB, EntryKDB>, NodeKDBInterface
         return null
     }
 
+    @Synchronized
     fun containsAttachment(): Boolean {
         return binaryDataId != null
     }
 
+    @Synchronized
     fun getBinary(attachmentPool: AttachmentPool): BinaryData? {
         this.binaryDataId?.let {
             return attachmentPool[it]
@@ -187,15 +194,24 @@ class EntryKDB : EntryVersioned<Int, UUID, GroupKDB, EntryKDB>, NodeKDBInterface
         return null
     }
 
-    fun putBinary(binaryData: BinaryData, attachmentPool: AttachmentPool) {
+    @Synchronized
+    fun putBinary(
+        binaryData: BinaryData,
+        attachmentPool: AttachmentPool
+    ) {
         this.binaryDataId = attachmentPool.put(binaryData)
     }
 
-    fun putAttachment(attachment: Attachment, attachmentPool: AttachmentPool) {
+    @Synchronized
+    fun putAttachment(
+        attachment: Attachment,
+        attachmentPool: AttachmentPool
+    ) {
         this.binaryDescription = attachment.name
         this.binaryDataId = attachmentPool.put(attachment.binaryData)
     }
 
+    @Synchronized
     fun removeAttachment(attachment: Attachment? = null) {
         if (attachment == null || this.binaryDescription == attachment.name) {
             this.binaryDescription = ""

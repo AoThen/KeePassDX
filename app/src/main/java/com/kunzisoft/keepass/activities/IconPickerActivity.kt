@@ -33,12 +33,17 @@ import androidx.appcompat.widget.Toolbar
 import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.fragment.app.FragmentActivity
 import androidx.fragment.app.commit
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.snackbar.Snackbar
+import com.kunzisoft.keepass.BuildConfig
 import com.kunzisoft.keepass.R
 import com.kunzisoft.keepass.activities.dialogs.IconEditDialogFragment
 import com.kunzisoft.keepass.activities.fragments.IconPickerFragment
 import com.kunzisoft.keepass.activities.helpers.ExternalFileHelper
-import com.kunzisoft.keepass.activities.helpers.setOpenDocumentClickListener
+import com.kunzisoft.keepass.activities.helpers.ExternalFileHelper.registerOpenFile
+import com.kunzisoft.keepass.activities.helpers.ExternalFileHelper.setOpenFileClickListener
 import com.kunzisoft.keepass.activities.legacy.DatabaseLockActivity
 import com.kunzisoft.keepass.database.ContextualDatabase
 import com.kunzisoft.keepass.database.element.icon.IconImage
@@ -64,6 +69,7 @@ class IconPickerActivity : DatabaseLockActivity() {
 
     private lateinit var toolbar: Toolbar
     private lateinit var coordinatorLayout: CoordinatorLayout
+    private lateinit var container: ViewGroup
     private lateinit var uploadButton: View
     private var lockView: View? = null
 
@@ -75,7 +81,9 @@ class IconPickerActivity : DatabaseLockActivity() {
     private var mCustomIconsSelectionMode = false
     private var mIconsSelected: List<IconImageCustom> = emptyList()
 
-    private var mExternalFileHelper: ExternalFileHelper? = null
+    private var openIconFileResultLauncher: ExternalFileHelper.OpenFileResultLauncher = registerOpenFile { uri ->
+        addCustomIcon(uri)
+    }
 
     override fun manageDatabaseInfo(): Boolean = true
 
@@ -92,11 +100,7 @@ class IconPickerActivity : DatabaseLockActivity() {
         updateIconsSelectedViews()
 
         coordinatorLayout = findViewById(R.id.icon_picker_coordinator)
-
-        mExternalFileHelper = ExternalFileHelper(this)
-        mExternalFileHelper?.buildOpenDocument { uri ->
-            addCustomIcon(uri)
-        }
+        container = findViewById(R.id.icon_picker_container)
 
         uploadButton = findViewById(R.id.icon_picker_upload)
 
@@ -124,52 +128,78 @@ class IconPickerActivity : DatabaseLockActivity() {
             mIconImage = savedInstanceState.getParcelableCompat(EXTRA_ICON) ?: mIconImage
         }
 
-        iconPickerViewModel.standardIconPicked.observe(this) { iconStandard ->
-            mIconImage.standard = iconStandard
-            // Remove the custom icon if a standard one is selected
-            mIconImage.custom = IconImageCustom()
-            setResult()
-            finish()
-        }
-        iconPickerViewModel.customIconPicked.observe(this) { iconCustom ->
-            // Keep the standard icon if a custom one is selected
-            mIconImage.custom = iconCustom
-            setResult()
-            finish()
-        }
-        iconPickerViewModel.customIconsSelected.observe(this) { iconsSelected ->
-            mIconsSelected = iconsSelected
-            updateIconsSelectedViews()
-        }
-        iconPickerViewModel.customIconAdded.observe(this) { iconCustomAdded ->
-            if (iconCustomAdded.error && !iconCustomAdded.errorConsumed) {
-                Snackbar.make(coordinatorLayout, iconCustomAdded.errorStringId, Snackbar.LENGTH_LONG).asError().show()
-                iconCustomAdded.errorConsumed = true
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    iconPickerViewModel.standardIconPicked.collect { iconStandard ->
+                        mIconImage.standard = iconStandard
+                        // Remove the custom icon if a standard one is selected
+                        mIconImage.custom = IconImageCustom()
+                        setResult()
+                        finish()
+                    }
+                }
+                launch {
+                    iconPickerViewModel.customIconPicked.collect { iconCustom ->
+                        // Keep the standard icon if a custom one is selected
+                        mIconImage.custom = iconCustom
+                        setResult()
+                        finish()
+                    }
+                }
+                launch {
+                    iconPickerViewModel.customIconsSelected.collect { iconsSelected ->
+                        mIconsSelected = iconsSelected
+                        updateIconsSelectedViews()
+                    }
+                }
+                launch {
+                    iconPickerViewModel.customIconAdded.collect { iconCustomAdded ->
+                        if (iconCustomAdded.error && !iconCustomAdded.errorConsumed) {
+                            Snackbar.make(
+                                coordinatorLayout,
+                                iconCustomAdded.errorStringId,
+                                Snackbar.LENGTH_LONG,
+                            ).asError().show()
+                            iconCustomAdded.errorConsumed = true
+                        }
+                        uploadButton.isEnabled = true
+                    }
+                }
+                launch {
+                    iconPickerViewModel.customIconRemoved.collect { iconCustomRemoved ->
+                        if (iconCustomRemoved.error && !iconCustomRemoved.errorConsumed) {
+                            Snackbar.make(
+                                coordinatorLayout,
+                                iconCustomRemoved.errorStringId,
+                                Snackbar.LENGTH_LONG,
+                            ).asError().show()
+                            iconCustomRemoved.errorConsumed = true
+                        }
+                        uploadButton.isEnabled = true
+                    }
+                }
+                launch {
+                    iconPickerViewModel.customIconUpdated.collect { iconCustomUpdated ->
+                        if (iconCustomUpdated.error && !iconCustomUpdated.errorConsumed) {
+                            Snackbar.make(
+                                coordinatorLayout,
+                                iconCustomUpdated.errorStringId,
+                                Snackbar.LENGTH_LONG,
+                            ).asError().show()
+                            iconCustomUpdated.errorConsumed = true
+                        }
+                        iconCustomUpdated.iconCustom?.let {
+                            mDatabase?.updateCustomIcon(it)
+                        }
+                        iconPickerViewModel.deselectAllCustomIcons()
+                    }
+                }
             }
-            uploadButton.isEnabled = true
-        }
-        iconPickerViewModel.customIconRemoved.observe(this) { iconCustomRemoved ->
-            if (iconCustomRemoved.error && !iconCustomRemoved.errorConsumed) {
-                Snackbar.make(coordinatorLayout, iconCustomRemoved.errorStringId, Snackbar.LENGTH_LONG).asError().show()
-                iconCustomRemoved.errorConsumed = true
-            }
-            uploadButton.isEnabled = true
-        }
-        iconPickerViewModel.customIconUpdated.observe(this) { iconCustomUpdated ->
-            if (iconCustomUpdated.error && !iconCustomUpdated.errorConsumed) {
-                Snackbar.make(coordinatorLayout, iconCustomUpdated.errorStringId, Snackbar.LENGTH_LONG).asError().show()
-                iconCustomUpdated.errorConsumed = true
-            }
-            iconCustomUpdated.iconCustom?.let {
-                mDatabase?.updateCustomIcon(it)
-            }
-            iconPickerViewModel.deselectAllCustomIcons()
         }
     }
 
-    override fun viewToInvalidateTimeout(): View? {
-        return findViewById<ViewGroup>(R.id.icon_picker_container)
-    }
+    override fun viewToInvalidateTimeout(): View = container
 
     override fun finishActivityIfReloadRequested(): Boolean = true
 
@@ -177,7 +207,7 @@ class IconPickerActivity : DatabaseLockActivity() {
         super.onDatabaseRetrieved(database)
 
         if (database.allowCustomIcons) {
-            uploadButton.setOpenDocumentClickListener(mExternalFileHelper)
+            uploadButton.setOpenFileClickListener(this, openIconFileResultLauncher)
         } else {
             uploadButton.visibility = View.GONE
         }
@@ -229,6 +259,9 @@ class IconPickerActivity : DatabaseLockActivity() {
             isEnabled = mCustomIconsSelectionMode
             isVisible = isEnabled
         }
+        menu?.findItem(R.id.menu_external_icon)?.apply {
+            isVisible = !BuildConfig.CLOSED_STORE
+        }
         return super.onPrepareOptionsMenu(menu)
     }
 
@@ -273,10 +306,11 @@ class IconPickerActivity : DatabaseLockActivity() {
                                     iconCustomState.iconCustom = customIcon
                                     mDatabase?.let { database ->
                                         BinaryDatabaseManager.resizeBitmapAndStoreDataInBinaryFile(
-                                                contentResolver,
-                                                database,
-                                                iconToUploadUri,
-                                                binary)
+                                            contentResolver,
+                                            database,
+                                            iconToUploadUri,
+                                            binary
+                                        )
                                         when {
                                             binary == null -> {
                                             }

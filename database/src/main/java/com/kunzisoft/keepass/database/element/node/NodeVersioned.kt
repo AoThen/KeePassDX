@@ -34,14 +34,14 @@ import com.kunzisoft.keepass.utils.writeBooleanCompat
  * Abstract class who manage Groups and Entries
  */
 abstract class NodeVersioned<IdType, Parent : GroupVersionedInterface<Parent, Entry>, Entry : EntryVersionedInterface<Parent>>
-    : NodeVersionedInterface<Parent>, NodeTimeInterface, Parcelable {
+    : NodeVersionedInterface<Parent>, NodeTimeInterface, NodeNaturalOrderInterface, Parcelable {
 
     var nodeId: NodeId<IdType> = this.initNodeId()
 
     val id: IdType
         get() = nodeId.id
 
-    var nodeIndexInParentForNaturalOrder = -1
+    override var indexInParent = -1
 
     protected constructor()
 
@@ -71,8 +71,11 @@ abstract class NodeVersioned<IdType, Parent : GroupVersionedInterface<Parent, En
         return 0
     }
 
-    protected fun updateWith(source: NodeVersioned<IdType, Parent, Entry>,
-                             updateParents: Boolean = true) {
+    @Synchronized
+    protected fun updateWith(
+        source: NodeVersioned<IdType, Parent, Entry>,
+        updateParents: Boolean = true
+    ) {
         this.nodeId = copyNodeId(source.nodeId)
         if (updateParents) {
             this.parent = source.parent
@@ -127,7 +130,11 @@ abstract class NodeVersioned<IdType, Parent : GroupVersionedInterface<Parent, En
         return false
     }
 
-    override fun touch(modified: Boolean, touchParents: Boolean) {
+    @Synchronized
+    override fun touch(
+        modified: Boolean,
+        touchParents: Boolean
+    ) {
         val now = DateInstant()
         lastAccessTime = now
 

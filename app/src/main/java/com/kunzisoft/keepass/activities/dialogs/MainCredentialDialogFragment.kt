@@ -27,20 +27,26 @@ import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.activityViewModels
 import com.kunzisoft.keepass.R
 import com.kunzisoft.keepass.activities.helpers.ExternalFileHelper
+import com.kunzisoft.keepass.activities.helpers.ExternalFileHelper.registerOpenFile
+import com.kunzisoft.keepass.activities.helpers.ExternalFileHelper.setOpenFileClickListener
 import com.kunzisoft.keepass.database.MainCredential
 import com.kunzisoft.keepass.database.exception.FileNotFoundDatabaseException
 import com.kunzisoft.keepass.utils.UriUtil.getDocumentFile
 import com.kunzisoft.keepass.utils.getParcelableCompat
 import com.kunzisoft.keepass.view.MainCredentialView
-import com.kunzisoft.keepass.viewmodels.MainCredentialViewModel
+import com.kunzisoft.keepass.viewmodels.MainCredentialDialogViewModel
 
 class MainCredentialDialogFragment : DatabaseDialogFragment() {
 
     private var mainCredentialView: MainCredentialView? = null
 
-    private var mExternalFileHelper: ExternalFileHelper? = null
+    private var openKeyFileResultLauncher: ExternalFileHelper.OpenFileResultLauncher = registerOpenFile { uri ->
+        uri?.let {
+            mainCredentialView?.populateKeyFileView(uri)
+        }
+    }
 
-    private val mMainCredentialViewModel: MainCredentialViewModel by activityViewModels()
+    private val mMainCredentialDialogViewModel: MainCredentialDialogViewModel by activityViewModels()
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         activity?.let { activity ->
@@ -62,26 +68,21 @@ class MainCredentialDialogFragment : DatabaseDialogFragment() {
                 builder.setView(root)
                     // Add action buttons
                     .setPositiveButton(android.R.string.ok) { _, _ ->
-                        mMainCredentialViewModel.validateMainCredential(
+                        mMainCredentialDialogViewModel.validateMainCredential(
                             databaseUri = databaseUri,
                             mainCredential = retrieveMainCredential()
                         )
                     }
                     .setNegativeButton(android.R.string.cancel) { _, _ ->
-                        mMainCredentialViewModel.cancelMainCredential(
+                        mMainCredentialDialogViewModel.cancelMainCredential(
                             databaseUri = databaseUri
                         )
                     }
 
-                mExternalFileHelper = ExternalFileHelper(this)
-                mExternalFileHelper?.buildOpenDocument { uri ->
-                    if (uri != null) {
-                        mainCredentialView?.populateKeyFileView(uri)
-                    }
-                }
-                mainCredentialView?.setOpenKeyfileClickListener(mExternalFileHelper)
+                mainCredentialView?.keyFileSelectionView
+                    ?.setOpenFileClickListener(this, openKeyFileResultLauncher)
             } ?: run {
-                mMainCredentialViewModel.cancelMainCredential(
+                mMainCredentialDialogViewModel.cancelMainCredential(
                     databaseUri = null,
                     error = FileNotFoundDatabaseException()
                 )

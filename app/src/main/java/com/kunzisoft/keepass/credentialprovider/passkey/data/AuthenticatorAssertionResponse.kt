@@ -21,8 +21,8 @@ package com.kunzisoft.keepass.credentialprovider.passkey.data
 
 import android.util.Log
 import androidx.credentials.exceptions.GetCredentialUnknownException
-import com.kunzisoft.encrypt.Signature
 import com.kunzisoft.encrypt.Base64Helper.Companion.b64Encode
+import com.kunzisoft.encrypt.Signature
 import org.json.JSONObject
 
 class AuthenticatorAssertionResponse(
@@ -34,16 +34,26 @@ class AuthenticatorAssertionResponse(
     private var userHandle: String,
     privateKey: CharArray,
     private val clientDataResponse: ClientDataResponse,
-) : AuthenticatorResponse {
+    override val clientExtensionResults: AuthenticationExtensionsClientOutputs? = null
+) : AuthenticatorExtensionResponse {
 
     override var clientJson = JSONObject()
-    private var authenticatorData: ByteArray = AuthenticatorData.buildAuthenticatorData(
-        relyingPartyId = requestOptions.rpId.toByteArray(),
-        userPresent = userPresent,
-        userVerified = userVerified,
-        backupEligibility = backupEligibility,
-        backupState = backupState
-    )
+    private var authenticatorData: ByteArray = run {
+        val prfAuthData = clientExtensionResults?.toAuthDataCbor(isRegistration = false)
+        val authData = AuthenticatorData.buildAuthenticatorData(
+            relyingPartyId = requestOptions.rpId.toByteArray(),
+            userPresent = userPresent,
+            userVerified = userVerified,
+            backupEligibility = backupEligibility,
+            backupState = backupState,
+            extensionsPresent = prfAuthData != null
+        )
+        if (prfAuthData != null) {
+            authData + Cbor().encode(prfAuthData)
+        } else {
+            authData
+        }
+    }
     private var signature: ByteArray = byteArrayOf()
 
     init {
@@ -67,7 +77,7 @@ class AuthenticatorAssertionResponse(
             put("clientDataJSON", clientDataResponse.buildResponse())
             put("authenticatorData", b64Encode(authenticatorData))
             put("signature", b64Encode(signature))
-            put("userHandle", userHandle)
+            put("userHandle", userHandle.ifEmpty { JSONObject.NULL })
         }
     }
 }

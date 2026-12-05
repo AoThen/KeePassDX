@@ -34,9 +34,8 @@ import com.kunzisoft.keepass.database.element.group.GroupKDBX
 import com.kunzisoft.keepass.database.element.node.NodeId
 import com.kunzisoft.keepass.database.element.node.NodeIdUUID
 import com.kunzisoft.keepass.database.element.node.NodeKDBXInterface
-import com.kunzisoft.keepass.database.element.node.Type
+import com.kunzisoft.keepass.database.element.node.NodeType
 import com.kunzisoft.keepass.database.element.security.ProtectedString
-import com.kunzisoft.keepass.utils.UnsignedLong
 import com.kunzisoft.keepass.utils.readParcelableCompat
 import com.kunzisoft.keepass.utils.readStringIntMap
 import com.kunzisoft.keepass.utils.readStringParcelableMap
@@ -52,11 +51,11 @@ class EntryKDBX : EntryVersioned<UUID, UUID, GroupKDBX, EntryKDBX>, NodeKDBXInte
     @Transient
     private var mDecodeRef = false
 
-    override var usageCount = UnsignedLong(0)
+    override var usageCount: ULong = 0u
     override var locationChanged = DateInstant()
     override var customData = CustomData()
     private var fields = LinkedHashMap<String, ProtectedString>()
-    var binaries = LinkedHashMap<String, Int>() // Map<Label, PoolId>
+    private var binaries = LinkedHashMap<String, Int>() // Map<Label, PoolId>
     var foregroundColor = ""
     var backgroundColor = ""
     var overrideURL = ""
@@ -64,7 +63,8 @@ class EntryKDBX : EntryVersioned<UUID, UUID, GroupKDBX, EntryKDBX>, NodeKDBXInte
     override var previousParentGroup: UUID = DatabaseVersioned.UUID_ZERO
     var qualityCheck = true
     var autoType = AutoType()
-    var history = mutableListOf<EntryKDBX>()
+    var historyMainEntryId: UUID? = null
+    private var history = mutableListOf<EntryKDBX>()
     var additional = ""
 
     override var expires: Boolean = false
@@ -72,7 +72,7 @@ class EntryKDBX : EntryVersioned<UUID, UUID, GroupKDBX, EntryKDBX>, NodeKDBXInte
     constructor() : super()
 
     constructor(parcel: Parcel) : super(parcel) {
-        usageCount = UnsignedLong(parcel.readLong())
+        usageCount = parcel.readLong().toULong()
         locationChanged = parcel.readParcelableCompat() ?: locationChanged
         customData = parcel.readParcelableCompat() ?: CustomData()
         fields = parcel.readStringParcelableMap()
@@ -81,8 +81,9 @@ class EntryKDBX : EntryVersioned<UUID, UUID, GroupKDBX, EntryKDBX>, NodeKDBXInte
         backgroundColor = parcel.readString() ?: backgroundColor
         overrideURL = parcel.readString() ?: overrideURL
         tags = parcel.readParcelableCompat() ?: tags
-        previousParentGroup = parcel.readParcelableCompat<ParcelUuid>()?.uuid ?: DatabaseVersioned.UUID_ZERO
+        previousParentGroup = parcel.readParcelableCompat<ParcelUuid>()?.uuid ?: previousParentGroup
         autoType = parcel.readParcelableCompat() ?: autoType
+        historyMainEntryId = parcel.readParcelableCompat<ParcelUuid>()?.uuid ?: historyMainEntryId
         parcel.readTypedList(history, CREATOR)
         additional = parcel.readString() ?: additional
     }
@@ -97,7 +98,7 @@ class EntryKDBX : EntryVersioned<UUID, UUID, GroupKDBX, EntryKDBX>, NodeKDBXInte
 
     override fun writeToParcel(dest: Parcel, flags: Int) {
         super.writeToParcel(dest, flags)
-        dest.writeLong(usageCount.toKotlinLong())
+        dest.writeLong(usageCount.toLong())
         dest.writeParcelable(locationChanged, flags)
         dest.writeParcelable(customData, flags)
         dest.writeStringParcelableMap(fields, flags)
@@ -108,6 +109,7 @@ class EntryKDBX : EntryVersioned<UUID, UUID, GroupKDBX, EntryKDBX>, NodeKDBXInte
         dest.writeParcelable(tags, flags)
         dest.writeParcelable(ParcelUuid(previousParentGroup), flags)
         dest.writeParcelable(autoType, flags)
+        dest.writeParcelable(ParcelUuid(historyMainEntryId), flags)
         dest.writeTypedList(history)
         dest.writeString(additional)
     }
@@ -116,9 +118,11 @@ class EntryKDBX : EntryVersioned<UUID, UUID, GroupKDBX, EntryKDBX>, NodeKDBXInte
      * Update with deep copy of each entry element
      * @param source
      */
-    fun updateWith(source: EntryKDBX,
-                   copyHistory: Boolean = true,
-                   updateParents: Boolean = true) {
+    fun updateWith(
+        source: EntryKDBX,
+        copyHistory: Boolean = true,
+        updateParents: Boolean = true
+    ) {
         super.updateWith(source, updateParents)
         usageCount = source.usageCount
         locationChanged = DateInstant(source.locationChanged)
@@ -133,6 +137,7 @@ class EntryKDBX : EntryVersioned<UUID, UUID, GroupKDBX, EntryKDBX>, NodeKDBXInte
         tags = source.tags
         previousParentGroup = source.previousParentGroup
         autoType = AutoType(source.autoType)
+        historyMainEntryId = source.historyMainEntryId
         history.clear()
         if (copyHistory)
             history.addAll(source.history)
@@ -157,8 +162,8 @@ class EntryKDBX : EntryVersioned<UUID, UUID, GroupKDBX, EntryKDBX>, NodeKDBXInte
         return NodeIdUUID(nodeId.id)
     }
 
-    override val type: Type
-        get() = Type.ENTRY
+    override val type: NodeType
+        get() = NodeType.ENTRY
 
     /**
      * Decode a reference key with the FieldReferencesEngine
@@ -264,6 +269,11 @@ class EntryKDBX : EntryVersioned<UUID, UUID, GroupKDBX, EntryKDBX>, NodeKDBXInte
         locationChanged = DateInstant()
     }
 
+    @Synchronized
+    fun getBinaries(): LinkedHashMap<String, Int> {
+        return binaries
+    }
+
     private fun isStandardField(key: String): Boolean {
         return (key == STR_TITLE
                 || key == STR_USERNAME
@@ -287,26 +297,35 @@ class EntryKDBX : EntryVersioned<UUID, UUID, GroupKDBX, EntryKDBX>, NodeKDBXInte
         }
     }
 
+    @Synchronized
     fun getFieldValue(label: String): ProtectedString? {
         return fields[label]
     }
 
+    @Synchronized
     fun getFields(): List<Field> {
         return fields.map { Field(it.key, it.value) }
     }
 
+    @Synchronized
     fun putField(field: Field) {
         putField(field.name, field.protectedValue)
     }
 
-    fun putField(label: String, value: ProtectedString) {
+    @Synchronized
+    fun putField(
+        label: String,
+        value: ProtectedString
+    ) {
         fields[label] = value
     }
 
+    @Synchronized
     fun removeField(name: String) {
         fields.remove(name)
     }
 
+    @Synchronized
     fun removeAllFields() {
         fields.clear()
     }
@@ -314,7 +333,11 @@ class EntryKDBX : EntryVersioned<UUID, UUID, GroupKDBX, EntryKDBX>, NodeKDBXInte
     /**
      * It's a list because history labels can be defined multiple times
      */
-    fun getAttachments(attachmentPool: AttachmentPool, inHistory: Boolean = false): List<Attachment> {
+    @Synchronized
+    fun getAttachments(
+        attachmentPool: AttachmentPool,
+        inHistory: Boolean = false
+    ): List<Attachment> {
         val entryAttachmentList = mutableListOf<Attachment>()
         for ((label, poolId) in binaries) {
             attachmentPool[poolId]?.let { binary ->
@@ -329,22 +352,30 @@ class EntryKDBX : EntryVersioned<UUID, UUID, GroupKDBX, EntryKDBX>, NodeKDBXInte
         return entryAttachmentList
     }
 
+    @Synchronized
     fun containsAttachment(): Boolean {
         return binaries.isNotEmpty()
     }
 
-    fun putAttachment(attachment: Attachment, attachmentPool: AttachmentPool) {
+    @Synchronized
+    fun putAttachment(
+        attachment: Attachment,
+        attachmentPool: AttachmentPool
+    ) {
         binaries[attachment.name] = attachmentPool.put(attachment.binaryData)
     }
 
+    @Synchronized
     fun removeAttachment(attachment: Attachment) {
         binaries.remove(attachment.name)
     }
 
+    @Synchronized
     fun removeAttachments() {
         binaries.clear()
     }
 
+    @Synchronized
     private fun getAttachmentsSize(attachmentPool: AttachmentPool): Long {
         var size = 0L
         for ((label, poolId) in binaries) {
@@ -354,14 +385,35 @@ class EntryKDBX : EntryVersioned<UUID, UUID, GroupKDBX, EntryKDBX>, NodeKDBXInte
         return size
     }
 
+    fun isHistoric(): Boolean {
+        return historyMainEntryId != null
+    }
+
+    @Synchronized
+    fun getHistory() = history.toList()
+
+    @Synchronized
+    fun setHistory(value: List<EntryKDBX>) {
+        history.clear()
+        history.addAll(value)
+    }
+
+    @Synchronized
     fun addEntryToHistory(entry: EntryKDBX) {
+        // The current entry is no longer part of the history once we add a history entry to it
+        // And the history entry we add must not contain any history in it
+        historyMainEntryId = null
+        entry.clearHistory()
+        entry.historyMainEntryId = nodeId.id
         history.add(entry)
     }
 
+    @Synchronized
     fun removeEntryFromHistory(position: Int): EntryKDBX {
         return history.removeAt(position)
     }
 
+    @Synchronized
     fun removeOldestEntryFromHistory(): EntryKDBX? {
         var min: DateInstant? = null
         var index = -1
@@ -378,13 +430,14 @@ class EntryKDBX : EntryVersioned<UUID, UUID, GroupKDBX, EntryKDBX>, NodeKDBXInte
         } else null
     }
 
+    @Synchronized
     fun clearHistory() {
         history.clear()
     }
 
     override fun touch(modified: Boolean, touchParents: Boolean) {
         super.touch(modified, touchParents)
-        usageCount.plusOne()
+        usageCount++
     }
 
     companion object {

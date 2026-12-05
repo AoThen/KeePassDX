@@ -35,6 +35,9 @@ import androidx.activity.viewModels
 import androidx.appcompat.widget.Toolbar
 import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.view.isVisible
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.recyclerview.widget.SimpleItemAnimator
@@ -42,7 +45,11 @@ import com.google.android.material.snackbar.Snackbar
 import com.kunzisoft.keepass.R
 import com.kunzisoft.keepass.activities.dialogs.SetMainCredentialDialogFragment
 import com.kunzisoft.keepass.activities.helpers.ExternalFileHelper
-import com.kunzisoft.keepass.activities.helpers.setOpenDocumentClickListener
+import com.kunzisoft.keepass.activities.helpers.ExternalFileHelper.createDatabaseFile
+import com.kunzisoft.keepass.activities.helpers.ExternalFileHelper.openFile
+import com.kunzisoft.keepass.activities.helpers.ExternalFileHelper.registerCreateDatabaseFile
+import com.kunzisoft.keepass.activities.helpers.ExternalFileHelper.registerOpenFile
+import com.kunzisoft.keepass.activities.helpers.ExternalFileHelper.setOpenFileClickListener
 import com.kunzisoft.keepass.activities.legacy.DatabaseModeActivity
 import com.kunzisoft.keepass.adapters.FileDatabaseHistoryAdapter
 import com.kunzisoft.keepass.app.database.FileDatabaseHistoryAction
@@ -66,12 +73,12 @@ import com.kunzisoft.keepass.utils.MenuUtil
 import com.kunzisoft.keepass.utils.UriUtil.openUrl
 import com.kunzisoft.keepass.utils.getParcelableCompat
 import com.kunzisoft.keepass.view.asError
-import com.kunzisoft.keepass.view.showActionErrorIfNeeded
 import com.kunzisoft.keepass.viewmodels.DatabaseFilesViewModel
+import com.kunzisoft.keepass.viewmodels.SetMainCredentialViewModel
+import kotlinx.coroutines.launch
 import java.io.FileNotFoundException
 
-class FileDatabaseSelectActivity : DatabaseModeActivity(),
-        SetMainCredentialDialogFragment.AssignMainCredentialDialogListener {
+class FileDatabaseSelectActivity : DatabaseModeActivity() {
 
     // Views
     private lateinit var coordinatorLayout: CoordinatorLayout
@@ -90,9 +97,28 @@ class FileDatabaseSelectActivity : DatabaseModeActivity(),
 
     private var mDatabaseFileUri: Uri? = null
 
-    private var mExternalFileHelper: ExternalFileHelper? = null
+    private var openDatabaseFileResultLauncher: ExternalFileHelper.OpenFileResultLauncher = registerOpenFile { uri ->
+        uri?.let {
+            launchMainCredentialActivityWithPath(uri)
+        }
+    }
+    private var createDatabaseFileResultLauncher: ActivityResultLauncher<String> = registerCreateDatabaseFile { uri ->
+        mDatabaseFileUri = uri
+        if (mDatabaseFileUri != null) {
+            SetMainCredentialDialogFragment.getInstance(true)
+                .show(supportFragmentManager, "passwordDialog")
+        } else {
+            val error = getString(R.string.error_create_database)
+            Snackbar.make(coordinatorLayout, error, Snackbar.LENGTH_LONG).asError().show()
+            Log.e(TAG, error)
+        }
+    }
+
+    private val mSetMainCredentialViewModel: SetMainCredentialViewModel by viewModels()
 
     override fun manageDatabaseInfo(): Boolean  = false
+
+    override fun errorCoordinatorView(): View = coordinatorLayout
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -117,28 +143,11 @@ class FileDatabaseSelectActivity : DatabaseModeActivity(),
 
         // Create database button
         createDatabaseButtonView = findViewById(R.id.create_database_button)
-        createDatabaseButtonView?.setOnClickListener { createNewFile() }
+        createDatabaseButtonView?.setOnClickListener { createNewDatabaseFile() }
 
         // Open database button
-        mExternalFileHelper = ExternalFileHelper(this)
-        mExternalFileHelper?.buildOpenDocument { uri ->
-            uri?.let {
-                launchMainCredentialActivityWithPath(uri)
-            }
-        }
-        mExternalFileHelper?.buildCreateDocument("application/x-keepass") { databaseFileCreatedUri ->
-            mDatabaseFileUri = databaseFileCreatedUri
-            if (mDatabaseFileUri != null) {
-                SetMainCredentialDialogFragment.getInstance(true)
-                    .show(supportFragmentManager, "passwordDialog")
-            } else {
-                val error = getString(R.string.error_create_database)
-                Snackbar.make(coordinatorLayout, error, Snackbar.LENGTH_LONG).asError().show()
-                Log.e(TAG, error)
-            }
-        }
         openDatabaseButtonView = findViewById(R.id.open_database_button)
-        openDatabaseButtonView?.setOpenDocumentClickListener(mExternalFileHelper)
+        openDatabaseButtonView?.setOpenFileClickListener(this, openDatabaseFileResultLauncher)
 
         // History list
         val fileDatabaseHistoryRecyclerView = findViewById<RecyclerView>(R.id.file_list)
@@ -180,39 +189,53 @@ class FileDatabaseSelectActivity : DatabaseModeActivity(),
             mDatabaseFileUri = savedInstanceState.getParcelableCompat(EXTRA_DATABASE_URI)
         }
 
-        // Observe list of databases
-        databaseFilesViewModel.databaseFilesLoaded.observe(this) { databaseFiles ->
-            try {
-                when (databaseFiles.databaseFileAction) {
-                    DatabaseFilesViewModel.DatabaseFileAction.NONE -> {
-                        mAdapterDatabaseHistory?.replaceAllDatabaseFileHistoryList(databaseFiles.databaseFileList)
+        // Observe databases
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    mSetMainCredentialViewModel.onMainCredentialAssigned.collect { mainCredential ->
+                        onAssignKeyDialogPositiveClick(mainCredential)
                     }
-                    DatabaseFilesViewModel.DatabaseFileAction.ADD -> {
-                        databaseFiles.databaseFileToActivate?.let { databaseFileToAdd ->
-                            mAdapterDatabaseHistory?.addDatabaseFileHistory(databaseFileToAdd)
-                        }
+                }
+                launch {
+                    databaseFilesViewModel.defaultDatabase.collect {
+                        // Retrieve settings for default database
+                        mAdapterDatabaseHistory?.setDefaultDatabase(it)
                     }
-                    DatabaseFilesViewModel.DatabaseFileAction.UPDATE -> {
-                        databaseFiles.databaseFileToActivate?.let { databaseFileToUpdate ->
-                            mAdapterDatabaseHistory?.updateDatabaseFileHistory(databaseFileToUpdate)
-                        }
-                    }
-                    DatabaseFilesViewModel.DatabaseFileAction.DELETE -> {
-                        databaseFiles.databaseFileToActivate?.let { databaseFileToDelete ->
-                            mAdapterDatabaseHistory?.deleteDatabaseFileHistory(databaseFileToDelete)
+                }
+                launch {
+                    databaseFilesViewModel.databaseFilesLoaded.collect { databaseFiles ->
+                        try {
+                            when (databaseFiles.databaseFileAction) {
+                                DatabaseFilesViewModel.DatabaseFileAction.NONE -> {
+                                    mAdapterDatabaseHistory?.replaceAllDatabaseFileHistoryList(databaseFiles.databaseFileList)
+                                }
+
+                                DatabaseFilesViewModel.DatabaseFileAction.ADD -> {
+                                    databaseFiles.databaseFileToActivate?.let { databaseFileToAdd ->
+                                        mAdapterDatabaseHistory?.addDatabaseFileHistory(databaseFileToAdd)
+                                    }
+                                }
+
+                                DatabaseFilesViewModel.DatabaseFileAction.UPDATE -> {
+                                    databaseFiles.databaseFileToActivate?.let { databaseFileToUpdate ->
+                                        mAdapterDatabaseHistory?.updateDatabaseFileHistory(databaseFileToUpdate)
+                                    }
+                                }
+
+                                DatabaseFilesViewModel.DatabaseFileAction.DELETE -> {
+                                    databaseFiles.databaseFileToActivate?.let { databaseFileToDelete ->
+                                        mAdapterDatabaseHistory?.deleteDatabaseFileHistory(databaseFileToDelete)
+                                    }
+                                }
+                            }
+                            databaseFilesViewModel.consumeAction()
+                        } catch (e: Exception) {
+                            Log.e(TAG, "Unable to observe database action", e)
                         }
                     }
                 }
-                databaseFilesViewModel.consumeAction()
-            } catch (e: Exception) {
-                Log.e(TAG, "Unable to observe database action", e)
             }
-        }
-
-        // Observe default database
-        databaseFilesViewModel.defaultDatabase.observe(this) {
-            // Retrieve settings for default database
-            mAdapterDatabaseHistory?.setDefaultDatabase(it)
         }
 
         // Remove all the remember locations if needed
@@ -240,7 +263,6 @@ class FileDatabaseSelectActivity : DatabaseModeActivity(),
                         database,
                         false
                     )
-                    coordinatorLayout.showActionErrorIfNeeded(result)
                 }
                 ACTION_DATABASE_LOAD_TASK -> {
                     launchGroupActivityIfLoaded(database)
@@ -250,12 +272,10 @@ class FileDatabaseSelectActivity : DatabaseModeActivity(),
     }
 
     /**
-     * Create a new file by calling the content provider
+     * Create a new database file by calling the content provider
      */
-    private fun createNewFile() {
-        mExternalFileHelper?.createDocument(
-            getString(R.string.database_file_name_default) +
-                getString(R.string.database_file_extension_default))
+    private fun createNewDatabaseFile() {
+        createDatabaseFile(createDatabaseFileResultLauncher)
     }
 
     private fun fileNoFoundAction(e: FileNotFoundException) {
@@ -369,7 +389,7 @@ class FileDatabaseSelectActivity : DatabaseModeActivity(),
         outState.putParcelable(EXTRA_DATABASE_URI, mDatabaseFileUri)
     }
 
-    override fun onAssignKeyDialogPositiveClick(mainCredential: MainCredential) {
+    private fun onAssignKeyDialogPositiveClick(mainCredential: MainCredential) {
         try {
             mDatabaseFileUri?.let { databaseUri ->
                 // Create the new database
@@ -382,13 +402,11 @@ class FileDatabaseSelectActivity : DatabaseModeActivity(),
         }
     }
 
-    override fun onAssignKeyDialogNegativeClick(mainCredential: MainCredential) {}
-
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         super.onCreateOptionsMenu(menu)
 
         if (mSpecialMode == SpecialMode.DEFAULT) {
-            MenuUtil.defaultMenuInflater(this, menuInflater, menu)
+            MenuUtil.defaultMenuInflater(menuInflater, menu)
         }
 
         Handler(Looper.getMainLooper()).post {
@@ -406,7 +424,7 @@ class FileDatabaseSelectActivity : DatabaseModeActivity(),
                 && mFileDatabaseSelectActivityEducation.checkAndPerformedCreateDatabaseEducation(
                         createDatabaseButtonView!!,
                 {
-                    createNewFile()
+                    createNewDatabaseFile()
                 },
                 {
                     // But if the user cancel, it can also select a database
@@ -419,7 +437,7 @@ class FileDatabaseSelectActivity : DatabaseModeActivity(),
                 openDatabaseButtonView!!,
             { tapTargetView ->
                 tapTargetView?.let {
-                    mExternalFileHelper?.openDocument()
+                    openFile(openDatabaseFileResultLauncher)
                 }
             },
             {

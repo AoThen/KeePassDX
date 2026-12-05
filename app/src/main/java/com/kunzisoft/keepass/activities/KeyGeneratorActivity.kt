@@ -13,17 +13,22 @@ import androidx.appcompat.widget.Toolbar
 import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.fragment.app.FragmentActivity
 import androidx.fragment.app.commit
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.kunzisoft.keepass.R
 import com.kunzisoft.keepass.activities.fragments.KeyGeneratorFragment
 import com.kunzisoft.keepass.activities.legacy.DatabaseLockActivity
 import com.kunzisoft.keepass.settings.PreferencesUtil
 import com.kunzisoft.keepass.view.updateButtonPaddingStart
 import com.kunzisoft.keepass.viewmodels.KeyGeneratorViewModel
+import kotlinx.coroutines.launch
 
 class KeyGeneratorActivity : DatabaseLockActivity() {
 
     private lateinit var toolbar: Toolbar
     private lateinit var coordinatorLayout: CoordinatorLayout
+    private lateinit var container: ViewGroup
     private lateinit var validationButton: View
     private var lockView: View? = null
 
@@ -43,6 +48,7 @@ class KeyGeneratorActivity : DatabaseLockActivity() {
         supportActionBar?.setDisplayShowHomeEnabled(true)
 
         coordinatorLayout = findViewById(R.id.key_generator_coordinator)
+        container = findViewById(R.id.key_generator_container)
 
         lockView = findViewById(R.id.lock_button)
         lockView?.setOnClickListener {
@@ -62,17 +68,21 @@ class KeyGeneratorActivity : DatabaseLockActivity() {
             )
         }
 
-        keyGeneratorViewModel.keyGenerated.observe(this) { keyGenerated ->
-            setResult(RESULT_OK, Intent().apply {
-                putExtra(KEY_GENERATED, keyGenerated)
-            })
-            finish()
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                keyGeneratorViewModel.keyGenerated.collect { keyGenerated ->
+                    keyGenerated?.let {
+                        setResult(RESULT_OK, Intent().apply {
+                            putExtra(KEY_GENERATED, keyGenerated)
+                        })
+                        finish()
+                    }
+                }
+            }
         }
     }
 
-    override fun viewToInvalidateTimeout(): View? {
-        return findViewById<ViewGroup>(R.id.key_generator_container)
-    }
+    override fun viewToInvalidateTimeout(): View = container
 
     override fun onResume() {
         super.onResume()
