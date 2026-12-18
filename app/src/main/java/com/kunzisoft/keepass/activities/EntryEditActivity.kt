@@ -171,7 +171,7 @@ class EntryEditActivity : DatabaseLockActivity() {
             }
         }
         mEntryEditViewModel.passwordField = null
-        Handler(Looper.getMainLooper()).post {
+        launchEducationalHints {
             performedNextEducation()
         }
     }
@@ -502,7 +502,7 @@ class EntryEditActivity : DatabaseLockActivity() {
                     if (result.isSuccess) {
                         result.data?.getNewEntry(database)?.let { entry ->
                             EntrySelectionHelper.doSpecialAction(
-                                intent = intent,
+                                activity = this,
                                 defaultAction = {
                                     // Finish naturally
                                     finishForEntryResult(entry)
@@ -662,7 +662,7 @@ class EntryEditActivity : DatabaseLockActivity() {
         super.onCreateOptionsMenu(menu)
         if (mEntryEditViewModel.entryLoaded) {
             menuInflater.inflate(R.menu.entry_edit, menu)
-            Handler(Looper.getMainLooper()).post {
+            launchEducationalHints {
                 performedNextEducation()
             }
         }

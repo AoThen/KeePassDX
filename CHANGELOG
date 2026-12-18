@@ -1,3 +1,25 @@
+KeePassDX(4.6.2)
+ * Fix lock button in notification #2853
+ * Fix unwanted lock after reload or merge #2852
+
+KeePassDX(4.6.1)
+ * Improve Passkey signature if the applicationId is a browser #2659
+ * Remove unlocking by param #2840
+ * Add AES-GCM to replace AES-CCM algorithm for device unlock #2486
+ * Update Bouncy Castle to 1.87 #2830 #2844 (@JonMusker @Dio77799)
+ * Fix broadcast receivers (@xcyraxx)
+ * Fix debug autofill log #2487 (@grenudi)
+ * Fix error when low memory merge #2846
+ * Fix keyfile error #2839
+ * Fix the frozen screen #2851
+
+KeePassDX(4.6.0)
+ * Add PRF with prfAlreadyHashed for cross devices Passkeys #2815 #2816 (@hermannsorgel)
+ * Add checks for application signatures and entries in the credential manager workflow (@xcyraxx)
+ * Add visual feedback on the presence of signatures for applications and entries
+ * Fix templates without index #2779 #2817 (@ abdul-karim-mia)
+ * Fix line breaks in multiline #2826 #2828 (@abdul-karim-mia)
+
 KeePassDX(4.5.9)
  * Fix PRF output #2708
  * Fix adding new tag # #2811 (@abdul-karim-mia)

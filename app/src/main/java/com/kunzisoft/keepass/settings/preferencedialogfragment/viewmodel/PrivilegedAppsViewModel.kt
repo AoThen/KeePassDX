@@ -1,8 +1,6 @@
 package com.kunzisoft.keepass.settings.preferencedialogfragment.viewmodel
 
 import android.app.Application
-import android.os.Build
-import androidx.annotation.RequiresApi
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.kunzisoft.keepass.credentialprovider.passkey.data.AndroidPrivilegedApp
@@ -16,8 +14,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-@RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
-class PasskeysPrivilegedAppsViewModel(application: Application): AndroidViewModel(application) {
+class PrivilegedAppsViewModel(application: Application): AndroidViewModel(application) {
 
     private val _uiState = MutableStateFlow<UiState>(UiState.Loading)
     val uiState: StateFlow<UiState> = _uiState.asStateFlow()
@@ -27,7 +24,7 @@ class PasskeysPrivilegedAppsViewModel(application: Application): AndroidViewMode
             val predefinedPrivilegedApps = retrievePredefinedPrivilegedApps(getApplication())
             val customPrivilegedApps = retrieveCustomPrivilegedApps(getApplication())
             // Only retrieve browser apps that are not already in the predefined list
-            val browserApps = getInstalledBrowsersWithSignatures(getApplication()).filter {
+            val browserApps = getApplication<Application>().getInstalledBrowsersWithSignatures().filter {
                 predefinedPrivilegedApps.none { privilegedApp ->
                     privilegedApp.packageName == it.packageName
                             && privilegedApp.fingerprints.any {

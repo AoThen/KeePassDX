@@ -21,7 +21,6 @@ package com.kunzisoft.keepass.activities.legacy
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.util.Log
@@ -49,11 +48,14 @@ import com.kunzisoft.keepass.model.GroupInfo
 import com.kunzisoft.keepass.services.DatabaseTaskNotificationService
 import com.kunzisoft.keepass.settings.PreferencesUtil
 import com.kunzisoft.keepass.tasks.ActionRunnable
+import com.kunzisoft.keepass.database.exception.KDFMemoryDatabaseException
+import com.kunzisoft.keepass.database.exception.NoMemoryDatabaseException
 import com.kunzisoft.keepass.timeout.TimeoutHelper
 import com.kunzisoft.keepass.utils.LOCK_ACTION
 import com.kunzisoft.keepass.utils.LockReceiver
 import com.kunzisoft.keepass.utils.closeDatabase
 import com.kunzisoft.keepass.utils.registerLockReceiver
+import com.kunzisoft.keepass.utils.sendInternalBroadcast
 import com.kunzisoft.keepass.utils.unregisterLockReceiver
 import com.kunzisoft.keepass.viewmodels.NodesViewModel
 import kotlinx.coroutines.delay
@@ -194,7 +196,10 @@ abstract class DatabaseLockActivity : DatabaseModeActivity() {
                         }
                     )
                 } else {
-                    lockAndExit()
+                    if (result.exception !is NoMemoryDatabaseException &&
+                        result.exception !is KDFMemoryDatabaseException) {
+                        lockAndExit()
+                    }
                 }
             }
             else -> {
@@ -368,11 +373,11 @@ abstract class DatabaseLockActivity : DatabaseModeActivity() {
                 .setMessage(R.string.discard_changes)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.lock) { _, _ ->
-                    sendBroadcast(Intent(LOCK_ACTION))
+                    sendInternalBroadcast(LOCK_ACTION)
                     finish()
                 }.create().show()
         } else {
-            sendBroadcast(Intent(LOCK_ACTION))
+            sendInternalBroadcast(LOCK_ACTION)
             finish()
         }
     }

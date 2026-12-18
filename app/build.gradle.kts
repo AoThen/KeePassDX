@@ -14,23 +14,26 @@ android {
     compileSdk = 36
 
     val gmsPackage = "com.google.android.gms"
+    val credManagerPackage = "com.android.credentialmanager"
 
     defaultConfig {
         applicationId = "com.kunzisoft.keepass"
         minSdk = 19
         targetSdk = 36
-        versionCode = 45900
-        versionName = "4.5.9"
+        versionCode = 46200
+        versionName = "4.6.2"
         multiDexEnabled = true
 
         testApplicationId = "com.kunzisoft.keepass.tests"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         buildConfigField("String", "GOOGLE_PLAY_SERVICES_PACKAGE", "\"$gmsPackage\"")
+        buildConfigField("String", "CREDENTIAL_MANAGER_SERVICES_PACKAGE", "\"$credManagerPackage\"")
         buildConfigField("String[]", "ICON_PACKS", "{\"classic\",\"material\"}")
         
         manifestPlaceholders["googleAndroidBackupAPIKey"] = "unused"
         manifestPlaceholders["googlePlayServicesPackage"] = gmsPackage
+        manifestPlaceholders["credentialManagerPackage"] = credManagerPackage
 
         ndk {
             abiFilters.add("arm64-v8a")
@@ -102,7 +105,6 @@ android {
             )
             buildConfigField("String[]", "ICON_PACKS_DISABLED", "{}")
             manifestPlaceholders["googleAndroidBackupAPIKey"] = "AEdPqrEAAAAIbRfbV8fHLItXo8OcHwrO0sSNblqhPwkc0DPTqg"
-            manifestPlaceholders["googlePlayServicesPackage"] = gmsPackage
         }
     }
 
@@ -131,6 +133,8 @@ android {
     packaging {
         resources {
             pickFirsts.add("META-INF/versions/9/OSGI-INF/MANIFEST.MF")
+            // Same MIT license file in bcprov, bcutil and bcpkix since 1.85
+            pickFirsts.add("META-INF/LICENSE.md")
         }
     }
 

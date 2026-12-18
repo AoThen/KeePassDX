@@ -27,6 +27,7 @@ import android.os.Build
 import android.util.Log
 import com.kunzisoft.keepass.settings.PreferencesUtil
 import com.kunzisoft.keepass.utils.LOCK_ACTION
+import com.kunzisoft.keepass.utils.sendInternalBroadcast
 
 object TimeoutHelper {
 
@@ -44,7 +45,7 @@ object TimeoutHelper {
     private fun getLockPendingIntent(context: Context): PendingIntent {
         return PendingIntent.getBroadcast(context.applicationContext,
             REQUEST_ID,
-            Intent(LOCK_ACTION),
+            Intent(LOCK_ACTION).setPackage(context.packageName),
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_CANCEL_CURRENT
             } else {
@@ -141,7 +142,7 @@ object TimeoutHelper {
         if (diff >= appTimeout) {
             // We have timed out
             timeoutAction?.invoke()
-            context.sendBroadcast(Intent(LOCK_ACTION))
+            context.sendInternalBroadcast(LOCK_ACTION)
             return false
         }
         return true
@@ -152,7 +153,7 @@ object TimeoutHelper {
      */
     fun checkTimeAndLockIfTimeout(context: Context): Boolean {
         return checkTime(context) {
-            context.sendBroadcast(Intent(LOCK_ACTION))
+            context.sendInternalBroadcast(LOCK_ACTION)
         }
     }
 

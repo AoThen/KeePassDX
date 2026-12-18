@@ -37,6 +37,8 @@ import com.kunzisoft.keepass.database.element.EntryId
 import com.kunzisoft.keepass.model.EntryInfo
 import com.kunzisoft.keepass.model.RegisterInfo
 import com.kunzisoft.keepass.model.SearchInfo
+import com.kunzisoft.keepass.utils.AppUtil.isExported
+import com.kunzisoft.keepass.utils.AppUtil.isTrusted
 import com.kunzisoft.keepass.utils.LOCK_ACTION
 import com.kunzisoft.keepass.utils.getEnum
 import com.kunzisoft.keepass.utils.getEnumExtra
@@ -46,6 +48,7 @@ import com.kunzisoft.keepass.utils.getParcelableList
 import com.kunzisoft.keepass.utils.putEnum
 import com.kunzisoft.keepass.utils.putEnumExtra
 import com.kunzisoft.keepass.utils.putParcelableList
+import com.kunzisoft.keepass.utils.sendInternalBroadcast
 import java.io.IOException
 
 object EntrySelectionHelper {
@@ -75,7 +78,7 @@ object EntrySelectionHelper {
 
         if (lockDatabase) {
             // Close the database
-            this.sendBroadcast(Intent(LOCK_ACTION))
+            this.sendInternalBroadcast(LOCK_ACTION)
         }
     }
 
@@ -304,8 +307,21 @@ object EntrySelectionHelper {
                 )
     }
 
+    fun Activity.checkSafetyActionMode(): Boolean {
+        val specialMode = intent.retrieveSpecialMode()
+        if (isExported
+            && !isTrusted()
+            && callingPackage != null
+            && specialMode == SpecialMode.SELECTION) {
+                intent.removeModes()
+                intent.removeInfo()
+                return false
+        }
+        return true
+    }
+
     fun doSpecialAction(
-        intent: Intent,
+        activity: Activity,
         defaultAction: () -> Unit,
         searchAction: (searchInfo: SearchInfo) -> Unit,
         selectionAction: (
@@ -319,6 +335,11 @@ object EntrySelectionHelper {
             registerInfo: RegisterInfo?
         ) -> Unit
     ) {
+        if (!activity.checkSafetyActionMode()) {
+            defaultAction.invoke()
+            return
+        }
+        val intent = activity.intent
         when (val specialMode = intent.retrieveSpecialMode()) {
             SpecialMode.DEFAULT -> {
                 intent.removeModes()
